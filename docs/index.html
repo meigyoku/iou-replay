@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Why did a perfectly aligned box count as a false positive? Replay COCO bounding-box matches, find competing predictions and swap their scores. Runs locally.">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>IoU Replay · COCO box debugger</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 32'%3E%3Crect x='2' y='2' width='22' height='21' rx='5' fill='white' stroke='%23244fd8' stroke-width='3'/%3E%3Crect x='11' y='9' width='23' height='21' rx='5' fill='%23244fd8'/%3E%3Cpath d='M20 14l8 5.5-8 5.5z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="forward" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+    <symbol id="out" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" stroke="none" fill="currentColor"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5v14m10-14v14" stroke-width="4"/></symbol>
+    <symbol id="swap-icon" viewBox="0 0 24 24"><path d="M3 7h18l-5-5m5 15H3l5 5"/></symbol>
+    <symbol id="picture" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3"/><circle cx="8" cy="9" r="2"/><path d="m3 18 4-4 3 3 6-6 6 6"/></symbol>
+  </svg>
+  <header>
+    <div class="frame top">
+      <div class="brand">
+        <svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
+          <rect x="2" y="2" width="22" height="21" rx="5" fill="none" stroke="#244fd8" stroke-width="3"/>
+          <rect x="11" y="9" width="23" height="21" rx="5" fill="#244fd8"/>
+          <path d="M20 14l8 5.5-8 5.5z" fill="white"/>
+        </svg>
+        IoU Replay
+      </div>
+      <span class="tagline">COCO box debugger</span>
+      <nav aria-label="Resources">
+        <button id="guide" class="link">Guide</button>
+        <a href="https://github.com/meigyoku/iou-replay" target="_blank" rel="noopener noreferrer">GitHub <svg class="icon"><use href="#out"/></svg></a>
+        <button class="primary" id="open"><svg class="icon"><use href="#upload"/></svg>Open files</button>
+      </nav>
+    </div>
+  </header>
+  <main class="frame">
+    <noscript>Enable JavaScript to replay matches. Files are processed in this browser.</noscript>
+    <div class="toolbar">
+      <div class="case-title">
+        <div class="eyebrow" id="kind"></div>
+        <h1><button class="link" id="cases" aria-haspopup="dialog" aria-label="Choose a case"><span id="case-name"></span><svg class="icon"><use href="#down"/></svg></button></h1>
+      </div>
+      <button id="image" title="Attach a local image" aria-label="Attach image" hidden><svg class="icon"><use href="#picture"/></svg><span>Attach image</span></button>
+      <input type="file" id="image-file" accept="image/png,image/jpeg,image/webp" hidden>
+      <button id="reset" title="Restore original scores and threshold" aria-label="Reset"><svg class="icon"><use href="#undo"/></svg><span>Reset</span></button>
+      <button id="save" title="Export this case without image, names or paths" aria-label="Export case"><svg class="icon"><use href="#download"/></svg><span>Export case</span></button>
+    </div>
+    <p id="notice" role="status" hidden></p>
+    <div class="workspace">
+      <section class="panel viewer" aria-label="Frame and replay controls">
+        <div class="stage" id="stage">
+          <div class="viewport">
+            <img id="photo" src="photo.webp" alt="Orange and blue racing cars in a synthetic photo finish">
+            <svg id="overlay" role="img" aria-label="Detection and ground-truth boxes"></svg>
+          </div>
+          <span id="dimensions"></span>
+          <div class="layers">
+            <label><input id="targets" type="checkbox" checked><span></span>Ground truth</label>
+            <label><input id="detections" type="checkbox" checked><span></span>Predictions</label>
+          </div>
+        </div>
+        <div class="player">
+          <button id="replay"><svg class="icon"><use href="#play"/></svg><span>Replay</span></button>
+          <button class="square" id="previous" aria-label="Previous prediction"><svg class="icon"><use href="#back"/></svg></button>
+          <button class="square" id="next" aria-label="Next prediction"><svg class="icon"><use href="#forward"/></svg></button>
+          <input id="step" type="range" min="1" max="2" value="2" aria-label="Prediction rank">
+          <output for="step" id="position"></output>
+        </div>
+      </section>
+      <section class="panel inspector" aria-label="Inspect matching decisions">
+        <div class="line"><h2>Match order</h2><span id="count" class="mono"></span></div>
+        <label class="line threshold">IoU threshold<input type="range" id="threshold" min="1" max="100" value="50" step="1"><output id="threshold-value" for="threshold">0.50</output></label>
+        <div class="line paging" id="pages" hidden>
+          <button class="square" id="prev-target" aria-label="Previous targets"><svg class="icon"><use href="#back"/></svg></button>
+          <span class="mono" id="range"></span>
+          <button class="square" id="next-target" aria-label="Next targets"><svg class="icon"><use href="#forward"/></svg></button>
+        </div>
+        <div id="matrix">
+          <table aria-label="Overlap by ranked prediction and ground truth">
+            <thead></thead><tbody></tbody>
+          </table>
+          <p id="empty" hidden>No detections for this image and category.</p>
+        </div>
+        <div id="verdict" aria-live="polite" aria-atomic="true">
+          <div class="eyebrow" id="outcome"></div>
+          <h3 id="headline"></h3>
+          <p id="detail"></p>
+        </div>
+        <button id="swap" class="primary"><svg class="icon"><use href="#swap-icon"/></svg><span></span></button>
+      </section>
+    </div>
+    <section class="summary line" aria-label="Result after all predictions">
+      <span id="group-label"></span><span id="summary"></span>
+    </section>
+    <p id="cutoff" hidden></p>
+    <footer>COCO bbox · area = all · maxDets = 100 <span>Single image &amp; category · <a href="https://github.com/meigyoku/iou-replay" target="_blank" rel="noopener noreferrer">GitHub</a></span></footer>
+  </main>
+
+  <dialog id="files" aria-labelledby="files-title">
+    <div class="line"><h2 id="files-title">Open files</h2><button class="square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
+    <p>Files stay in this browser. You can inspect boxes without sharing the original images.</p>
+    <label class="field">1. COCO ground truth <small>JSON object with images, categories and annotations</small><input type="file" id="truth-file" accept=".json,application/json"></label>
+    <label class="field">2. COCO predictions <small>JSON array of image_id, category_id, bbox and score</small><input type="file" id="pred-file" accept=".json,application/json"></label>
+    <button class="primary wide" id="load-data">Inspect detections</button>
+    <div class="divider">or</div>
+    <label class="field">Open an exported IoU Replay case<input type="file" id="case-file" accept=".json,application/json"></label>
+    <p id="file-error" role="alert"></p>
+    <button class="link" id="examples">Browse built-in demos</button>
+  </dialog>
+  <dialog id="picker" aria-labelledby="picker-title">
+    <div class="line"><h2 id="picker-title">Choose a case</h2><button class="square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
+    <div id="filters">
+      <p id="scan-note"></p>
+      <input type="search" id="search" placeholder="Filename, image ID or category" aria-label="Search groups">
+      <label><input type="checkbox" id="blocked-only"> Only groups with blocked detections</label>
+    </div>
+    <div id="choices"></div>
+    <div class="line" id="more">
+      <button id="prev-page">Previous</button><span class="mono" id="results-count"></span><button id="next-page">Next</button>
+    </div>
+    <p id="switch-note"></p>
+    <button class="link" id="other-cases"></button>
+  </dialog>
+  <dialog id="help" aria-labelledby="guide-title">
+    <div class="line"><h2 id="guide-title">How to read a replay</h2><button class="square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
+    <h3>Follow the scores</h3>
+    <p>For one image and category, predictions (P) take turns in descending score order. Click a row to see that step. Select a cell to inspect a specific ground truth (G).</p>
+    <h3>Check the overlap</h3>
+    <p>IoU is intersection area divided by union area. Each prediction takes the best free target at or above the threshold. A regular target can be claimed once. A crowd (*) uses intersection over prediction area, is reusable and counts as ignored.</p>
+    <h3>Try the photo finish</h3>
+    <p>P2 is a perfect overlap. Why is it a false positive? P1 got there first. Swap the scores to give P2 first choice. Scores change only in memory. The final totals cover all steps, not dataset AP.</p>
+    <h3>Use your own data</h3>
+    <p>Open two COCO files, then use the case title to search image and category groups. Each box uses pixel coordinates [x, y, width, height]. Images are optional. An exported case contains geometry, scores and settings. Inspect the file before sharing.</p>
+    <p><b>TP</b> matched · <b>FP</b> false positive · <b>FN</b> missed target · <b>IGN</b> ignored</p>
+  </dialog>
+  <script src="match.js"></script>
+  <script src="overlay.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

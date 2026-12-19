@@ -1,0 +1,12 @@
+{
+  "images": [
+    {"id": 17, "file_name": "overlap.png", "width": 640, "height": 480},
+    {"id": 23, "file_name": "crowd.png", "width": 640, "height": 480}
+  ],
+  "categories": [{"id": 3, "name": "car"}],
+  "annotations": [
+    {"id": 41, "image_id": 17, "category_id": 3, "bbox": [96, 120, 320, 240], "area": 76800, "iscrowd": 0},
+    {"id": 42, "image_id": 17, "category_id": 3, "bbox": [224, 120, 320, 240], "area": 76800, "iscrowd": 0},
+    {"id": 43, "image_id": 23, "category_id": 3, "bbox": [64, 80, 512, 320], "area": 163840, "iscrowd": 1}
+  ]
+}

@@ -1,0 +1,6 @@
+[
+  {"image_id": 17, "category_id": 3, "bbox": [144, 120, 320, 240], "score": 0.92},
+  {"image_id": 17, "category_id": 3, "bbox": [96, 120, 320, 240], "score": 0.82},
+  {"image_id": 23, "category_id": 3, "bbox": [120, 110, 150, 80], "score": 0.75},
+  {"image_id": 23, "category_id": 3, "bbox": [330, 240, 110, 120], "score": 0.60}
+]
